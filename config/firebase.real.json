@@ -1,4 +1,10 @@
 {
-  "_설명": "진짜 판 Firebase(wongo-house) 웹 앱 설정값을 여기에 넣어요. 작가님이 보내 주시면 Claude가 채워요.",
-  "apiKey": "", "authDomain": "", "databaseURL": "", "projectId": "", "storageBucket": "", "messagingSenderId": "", "appId": ""
+  "_설명": "진짜 판 Firebase(wongo-house) 웹 앱 설정값. 2026-11-28 작가님이 보내 주심.",
+  "apiKey": "AIzaSyB4AfrSbvdvtYpvFui2yUI5u-z5kLS5NfU",
+  "authDomain": "wongo-house.firebaseapp.com",
+  "databaseURL": "https://wongo-house-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "projectId": "wongo-house",
+  "storageBucket": "wongo-house.firebasestorage.app",
+  "messagingSenderId": "467476710980",
+  "appId": "1:467476710980:web:cc2e53d8425df3d54fde11"
 }
