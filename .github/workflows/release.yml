@@ -1,11 +1,12 @@
-# 새 버전 만들기: 태그를 올리면 GitHub의 Windows 컴퓨터가 설치 파일을 만들어 Releases에 올림
-#   v0.1.1      → 진짜 판  → gkrud0687-collab/wongo-house 의 Releases
-#   test-v0.1.1 → 테스트 판 → gkrud0687-collab/wongo-house-test 의 Releases
+# 새 버전 만들기: 아래 브랜치에 올리면 GitHub의 Windows 컴퓨터가 설치 파일을 만들어 Releases에 올림
+#   release-real → 진짜 판  → gkrud0687-collab/wongo-house 의 Releases
+#   release-test → 테스트 판 → gkrud0687-collab/wongo-house-test 의 Releases
+# 버전 번호는 package.json 의 version (같은 번호로 두 번 올리면 덮어씀)
 # 필요한 것: 저장소 Settings → Secrets → Actions 에 RELEASE_TOKEN (두 저장소에 쓰기 권한이 있는 토큰)
 name: release
 on:
   push:
-    tags: ['v*', 'test-v*']
+    branches: ['release-real', 'release-test']
 jobs:
   build:
     runs-on: windows-latest
@@ -19,4 +20,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
-          if [[ "$GITHUB_REF_NAME" == test-v* ]]; then node scripts/dist.cjs test --publish; else node scripts/dist.cjs real --publish; fi
+          if [[ "$GITHUB_REF_NAME" == release-test ]]; then node scripts/dist.cjs test --publish; else node scripts/dist.cjs real --publish; fi
