@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' http://127.0.0.1:9000 https://*.firebaseio.com https://*.firebasedatabase.app; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.googleapis.com https://*.firebaseapp.com http://127.0.0.1:9099 http://127.0.0.1:9000 ws://127.0.0.1:9000">
+<title>원고 하우스</title>
+<link rel="stylesheet" href="src/house/house.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div class="titlebar">
+    <img class="icon" src="assets/ui/app_icon.png" alt="">
+    <span class="name" id="appName">원고 하우스</span>
+    <span class="testbadge" id="testBadge" hidden>테스트 판</span>
+    <span class="net" id="net" title="연결 상태"></span>
+    <span class="cycle" id="todayTxt"></span>
+    <span class="sp"></span>
+    <button id="pinBtn" aria-label="창 고정" title="다른 창 위에 고정" aria-pressed="false"><img src="assets/ui/btn_pin.png" alt=""></button>
+    <button id="minBtn" aria-label="최소화" title="최소화"><img src="assets/ui/btn_minimize.png" alt=""></button>
+    <button id="closeBtn" aria-label="닫기" title="끄기 (내 층 앞벽이 닫혀요)"><img src="assets/ui/btn_close.png" alt=""></button>
+  </div>
+  <div class="house" id="house">
+    <div class="sky day" id="sky">
+      <div class="lay d" style="background-image:url(assets/sky/sky_day.png)"></div>
+      <div class="lay e" style="background-image:url(assets/sky/sky_evening.png)"></div>
+      <div class="lay n" style="background-image:url(assets/sky/sky_night.png)"><i class="star" style="left:150px;top:20px;animation-delay:0s"></i><i class="star" style="left:260px;top:12px;animation-delay:0.8s"></i><i class="star" style="left:330px;top:38px;animation-delay:1.6s"></i><i class="star" style="left:410px;top:22px;animation-delay:0.4s"></i><i class="star" style="left:30px;top:120px;animation-delay:1.2s"></i><i class="star" style="left:450px;top:70px;animation-delay:2s"></i><i class="star" style="left:120px;top:70px;animation-delay:0.6s"></i><i class="star" style="left:380px;top:8px;animation-delay:1.4s"></i><i class="star" style="left:200px;top:40px;animation-delay:2.2s"></i></div>
+    </div>
+    <!-- 방 4개는 house.js 가 넣음 -->
+    <div class="glow" id="glow"></div>
+    <img class="frame" id="frameBase" src="assets/house/house_base.png" alt="">
+    <img class="frame" id="frameLight" src="assets/house/house_light_on.png" alt="" style="opacity:0">
+    <div class="gable"></div>
+  </div>
+  <div class="toolbar">
+    <button class="tb" data-open="compose"><img src="assets/ui/btn_note.png" alt="">쪽지</button>
+    <button class="tb" data-open="mailbox" id="mailBtn"><img src="assets/ui/btn_mailbox.png" alt="">우편함<span class="badge" id="mailBadge" hidden>0</span></button>
+    <button class="tb" id="refreshBtn"><img src="assets/ui/btn_refresh.png" alt="">새로고침</button>
+    <button class="tb" data-open="settings"><img src="assets/ui/btn_settings.png" alt="">설정</button>
+  </div>
+  <div id="layer"></div>
+</div>
+<script src="dist/house.js"></script>
+</body>
+</html>

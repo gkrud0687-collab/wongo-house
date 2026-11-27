@@ -1,0 +1,4 @@
+{
+  "_설명": "테스트 판 Firebase(wongo-house-test) 웹 앱 설정값을 여기에 넣어요. 작가님이 보내 주시면 Claude가 채워요.",
+  "apiKey": "", "authDomain": "", "databaseURL": "", "projectId": "", "storageBucket": "", "messagingSenderId": "", "appId": ""
+}

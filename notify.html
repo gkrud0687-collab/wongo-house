@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
+<title>원고 하우스 알림</title>
+<link rel="stylesheet" href="src/notify/notify.css">
+</head>
+<body>
+<div class="card" id="card" hidden>
+  <div class="in">
+    <div class="hd"><b id="title"></b><span id="tag"></span><span id="time"></span></div>
+    <div class="q" id="more" hidden></div>
+    <div class="arrived"><img id="face" alt=""><p id="text"></p></div>
+  </div>
+  <div class="ft"><span class="cnt" id="left"></span><button class="abtn ghost" id="closeBtn">닫기</button><button class="abtn" id="replyBtn">답장</button></div>
+</div>
+<script src="src/notify/notify.js"></script>
+</body>
+</html>

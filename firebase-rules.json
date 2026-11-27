@@ -1,0 +1,61 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "floors": {
+      ".read": "auth != null",
+      "$floor": {
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && (!newData.exists() || newData.val() === auth.uid)))",
+        ".validate": "($floor === 'attic' || $floor === 'bedroom' || $floor === 'living' || $floor === 'study') && newData.isString()"
+      }
+    },
+    "users": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['name', 'floor'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 8" },
+        "floor": { ".validate": "newData.val() === 'attic' || newData.val() === 'bedroom' || newData.val() === 'living' || newData.val() === 'study'" },
+        "goal": { ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 100000" },
+        "linked": { ".validate": "newData.isBoolean()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "$device": {
+          ".validate": "!newData.exists() || (newData.hasChildren(['at', 'st']) && newData.child('at').isNumber())",
+          "st": { ".validate": "newData.val() === 'writing' || newData.val() === 'thinking' || newData.val() === 'stopped'" },
+          "at": { ".validate": true },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "days": {
+      ".read": "auth != null",
+      "$date": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          "goal": { ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 100000" },
+          "doneAt": { ".validate": "newData.isNumber()" },
+          "dev": { "$device": { ".validate": "newData.isNumber() && newData.val() > -1000000 && newData.val() < 10000000" } },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "mail": {
+      "$uid": {
+        ".indexOn": ["ts"],
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+        "$id": {
+          ".write": "auth != null && ((!data.exists() && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).exists()) || (auth.uid === $uid && !newData.exists()))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['from', 'all', 'text', 'ts']) && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200 && newData.child('all').isBoolean() && newData.child('ts').isNumber())",
+          "$other": { ".validate": "$other === 'from' || $other === 'all' || $other === 'text' || $other === 'ts'" }
+        }
+      }
+    }
+  }
+}

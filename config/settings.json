@@ -1,0 +1,16 @@
+{
+  "_설명": "원고 하우스에서 바꿀 수 있는 숫자 모음. 바꾼 뒤 새 버전을 만들면 적용돼요.",
+  "window": { "width": 480, "height": 732 },
+  "timeOfDay": { "_설명": "PC 시계 기준 시각(시). 낮 시작, 저녁 시작, 밤 시작", "dayFrom": 6, "eveningFrom": 17, "nightFrom": 19 },
+  "hwp": { "pollMs": 3000, "bigJump": 5000, "writingSec": 8, "stopAfterSec": 60 },
+  "notify": {
+    "_설명": "한글에서 손을 멈추고 이만큼 지나야 알림을 띄워요(분). 뽀모도로 끝 알림은 예외로 바로 떠요.",
+    "deferMinutes": 3,
+    "shrinkAfterSec": 15
+  },
+  "mail": { "keep": 20, "maxLength": 200 },
+  "goal": { "default": 3000, "min": 100, "max": 100000 },
+  "presence": { "heartbeatSec": 60, "staleSec": 180 },
+  "lights": { "_설명": "동시에 이만큼 쓰면 집에 불이 켜져요", "writersForLight": 2 },
+  "update": { "firstCheckSec": 15, "everyHours": 3 }
+}

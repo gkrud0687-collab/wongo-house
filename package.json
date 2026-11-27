@@ -1,0 +1,69 @@
+{
+  "name": "wongo-house",
+  "productName": "WongoHouse",
+  "version": "0.1.0",
+  "description": "원고 하우스",
+  "main": "main.js",
+  "private": true,
+  "author": "원고 하우스",
+  "scripts": {
+    "bundle": "node scripts/build.mjs",
+    "start": "npm run bundle && electron .",
+    "start:test": "npm run bundle && electron . --flavor=test",
+    "dist": "node scripts/dist.cjs real",
+    "dist:test": "node scripts/dist.cjs test",
+    "release": "node scripts/dist.cjs real --publish",
+    "release:test": "node scripts/dist.cjs test --publish"
+  },
+  "build": {
+    "appId": "com.wongohouse.app",
+    "productName": "WongoHouse",
+    "asar": false,
+    "files": [
+      "main.js",
+      "preload.js",
+      "*.html",
+      "flavor.json",
+      "config/settings.json",
+      "src/main/**",
+      "src/hwp/**",
+      "src/house/*.css",
+      "src/notify/**",
+      "dist/**",
+      "assets/**",
+      "package.json",
+      "!scripts/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/ui/app_icon.ico",
+      "signAndEditExecutable": false
+    },
+    "directories": {
+      "output": "release"
+    },
+    "afterPack": "scripts/after-pack.cjs",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "원고 하우스",
+      "artifactName": "WongoHouse-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "cfb": "^1.2.2",
+    "jszip": "^3.10.1"
+  },
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^11.10.0",
+    "pe-library": "^2.0.3",
+    "resedit": "^3.1.1"
+  }
+}
