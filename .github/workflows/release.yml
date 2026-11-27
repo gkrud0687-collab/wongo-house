@@ -20,4 +20,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
-          if [[ "$GITHUB_REF_NAME" == release-test ]]; then node scripts/dist.cjs test --publish; else node scripts/dist.cjs real --publish; fi
+          VER=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_NAME" == release-test ]]; then FL=test; REPO=gkrud0687-collab/wongo-house-test; TARGET=main; TITLE="테스트 판 $VER";
+          else FL=real; REPO=gkrud0687-collab/wongo-house; TARGET=$GITHUB_SHA; TITLE="원고 하우스 $VER"; fi
+          node scripts/dist.cjs $FL
+          ls release/$FL
+          # 같은 번호가 이미 있으면 지우고 다시 올림
+          gh release delete "v$VER" --repo $REPO --yes --cleanup-tag || true
+          gh release create "v$VER" release/$FL/*.exe release/$FL/*.blockmap release/$FL/latest.yml --repo $REPO --target $TARGET --title "$TITLE" --notes "자동으로 만든 설치 파일이에요."
