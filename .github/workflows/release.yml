@@ -1,0 +1,22 @@
+# 새 버전 만들기: 태그를 올리면 GitHub의 Windows 컴퓨터가 설치 파일을 만들어 Releases에 올림
+#   v0.1.1      → 진짜 판  → gkrud0687-collab/wongo-house 의 Releases
+#   test-v0.1.1 → 테스트 판 → gkrud0687-collab/wongo-house-test 의 Releases
+# 필요한 것: 저장소 Settings → Secrets → Actions 에 RELEASE_TOKEN (두 저장소에 쓰기 권한이 있는 토큰)
+name: release
+on:
+  push:
+    tags: ['v*', 'test-v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: 설치 파일 만들고 올리기
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" == test-v* ]]; then node scripts/dist.cjs test --publish; else node scripts/dist.cjs real --publish; fi
