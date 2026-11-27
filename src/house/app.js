@@ -69,7 +69,7 @@ FLOORS.forEach((f) => {
     x: 20 + FLOORS.indexOf(f) * 60, dir: 1, tx: 0, wait: 0, anim: null, animEnd: 0, view: null };
 });
 
-function uidOfFloor(fid) { return floorsMap[fid] || null; }
+function uidOfFloor(fid) { return floorsMap[fid] || (fid === me.floor ? me.uid : null); }
 function isOnline(uid) {
   const p = presenceMap[uid]; if (!p) return false;
   const stale = ((S.presence && S.presence.staleSec) || 180) * 1000;
@@ -92,7 +92,7 @@ function totalOf(uid) {
   return Object.values(dev).reduce((a, b) => a + (Number(b) || 0), 0);
 }
 function viewOf(fid) {
-  const uid = uidOfFloor(fid); const u = uid && usersMap[uid];
+  const uid = uidOfFloor(fid); const u = uid && (usersMap[uid] || (uid === me.uid && me.floor ? { name: me.name, floor: me.floor, goal: me.goal } : null));
   if (!uid || !u) return { fid, uid: null, empty: true };
   const online = isOnline(uid) || uid === me.uid;
   const cur = totalOf(uid), goal = goalOf(uid);
@@ -260,12 +260,21 @@ let unsubDays = null;
 function subscribeDays() {
   if (unsubDays) unsubDays();
   daysMap = {}; lastSentCount = null; doneSeen = {};
-  unsubDays = onValue(ref(db, `days/${today}`), (s) => { daysMap = s.val() || {}; renderAll(); watchFriendsDone(); checkGoal(); });
+  const day = today;
+  unsubDays = onValue(ref(db, `days/${day}`), (s) => { daysMap = s.val() || {}; renderAll(); watchFriendsDone(); checkGoal(); },
+    (err) => { window.api.log('구독 끊김 days: ' + (err && (err.code || err.message))); setTimeout(() => { if (day === today) subscribeDays(); }, 5000); });
+}
+// 권한 오류 등으로 구독이 끊기면(Firebase는 끊긴 구독을 다시 잇지 않음) 몇 초 뒤 다시 구독
+function watch(path, onData) {
+  onValue(ref(db, path), onData, (err) => {
+    window.api.log(`구독 끊김 ${path}: ${err && (err.code || err.message)}`);
+    setTimeout(() => watch(path, onData), 5000);
+  });
 }
 function subscribeShared() {
-  onValue(ref(db, 'floors'), (s) => { floorsMap = s.val() || {}; renderAll(); });
-  onValue(ref(db, 'users'), (s) => { usersMap = s.val() || {}; renderAll(); });
-  onValue(ref(db, 'presence'), (s) => { presenceMap = s.val() || {}; renderAll(); });
+  watch('floors', (s) => { floorsMap = s.val() || {}; renderAll(); });
+  watch('users', (s) => { usersMap = s.val() || {}; renderAll(); });
+  watch('presence', (s) => { presenceMap = s.val() || {}; renderAll(); });
   subscribeDays();
 }
 
@@ -375,7 +384,7 @@ function subscribeMail() {
     mails = list.slice(0, KEEP);
     badge();
     if (ui.current() === 'mailbox') VIEWS.mailbox(true);
-  });
+  }, (err) => { window.api.log('구독 끊김 mail: ' + (err && (err.code || err.message))); setTimeout(subscribeMail, 5000); });
   // 켜진 뒤 새로 온 쪽지만 모니터 가운데에 띄움
   mailAddUnsub = onChildAdded(q, (c) => {
     const m = { id: c.key, ...c.val() };
