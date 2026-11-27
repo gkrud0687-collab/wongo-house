@@ -1,6 +1,6 @@
 {
   "_설명": "자동 업데이트 파일을 올릴 GitHub 저장소. 진짜 판은 repo, 테스트 판은 testRepo 에 올려요. 둘 다 Public 이어야 해요.",
-  "owner": "OWNER_PLACEHOLDER",
+  "owner": "gkrud0687-collab",
   "repo": "wongo-house",
   "testRepo": "wongo-house-test"
 }
