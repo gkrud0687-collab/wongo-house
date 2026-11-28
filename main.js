@@ -78,12 +78,14 @@ function createHouse() {
   const pos = config.bounds && screen.getAllDisplays().some((d) => {
     const a = d.workArea; return config.bounds.x >= a.x - 40 && config.bounds.y >= a.y - 10 && config.bounds.x < a.x + a.width - 80 && config.bounds.y < a.y + a.height - 80;
   }) ? { x: config.bounds.x, y: config.bounds.y } : {};
+  const z = zoomOf();
   houseWin = new BrowserWindow({
-    width: W, height: H, useContentSize: true, ...pos, frame: false, resizable: false, maximizable: false,
+    width: Math.round(W * z), height: Math.round(H * z), useContentSize: true, ...pos, frame: false, resizable: false, maximizable: false,
     backgroundColor: '#FFF9F1', title: APP_TITLE, icon: ICON, show: false, webPreferences: webPrefs,
   });
   applyPin();
   houseWin.loadFile(path.join(__dirname, 'house.html'));
+  houseWin.webContents.on('did-finish-load', () => houseWin.webContents.setZoomFactor(zoomOf()));
   houseWin.once('ready-to-show', () => houseWin.show());
   houseWin.on('moved', () => { const [x, y] = houseWin.getPosition(); config.bounds = { x, y }; saveConfig(); });
   houseWin.on('close', () => { quitting = true; });
@@ -96,6 +98,16 @@ function createHouse() {
   houseWin.webContents.on('unresponsive', () => logLine('house', '화면이 응답 없음'));
   houseWin.on('blur', () => { if (config.pinned) applyPin(); });
   houseWin.webContents.on('console-message', (e) => { if (e.level === 'warning' || e.level === 'error') logLine('house', e.message); });
+}
+// 창 크기 (설정에서 80~110%): 그림 비율은 그대로 두고 화면 전체를 확대·축소
+const ZOOMS = [0.8, 0.9, 1, 1.1];
+function zoomOf() { return ZOOMS.includes(config.zoom) ? config.zoom : 1; }
+function applyZoom() {
+  if (!houseWin || houseWin.isDestroyed()) return;
+  const W = (SETTINGS.window && SETTINGS.window.width) || 480, H = (SETTINGS.window && SETTINGS.window.height) || 732;
+  const z = zoomOf();
+  houseWin.setResizable(true); houseWin.setContentSize(Math.round(W * z), Math.round(H * z)); houseWin.setResizable(false);
+  houseWin.webContents.setZoomFactor(z);
 }
 function applyPin() {
   if (!houseWin || houseWin.isDestroyed()) return;
@@ -219,7 +231,7 @@ function showHouse() { if (!houseWin) return; if (houseWin.isMinimized()) houseW
 ipcMain.on('boot', (e) => {
   e.returnValue = {
     flavor: FLAVOR, isTest: IS_TEST, title: APP_TITLE, version: app.getVersion(), platform: process.platform,
-    device: config.device, settings: SETTINGS, firebase: FIREBASE, sound: config.sound, pinned: !!config.pinned,
+    device: config.device, settings: SETTINGS, firebase: FIREBASE, sound: config.sound, pinned: !!config.pinned, zoom: zoomOf(),
   };
 });
 ipcMain.on('server-offset', (_, ms) => { if (Number.isFinite(ms)) serverOffset = ms; });
@@ -229,6 +241,7 @@ ipcMain.handle('hwp-refresh', () => { if (hwp) hwp.rediagnose(); return true; })
 ipcMain.handle('hwp-check', async () => (hwp ? hwp.checkConnection() : { ok: false }));
 ipcMain.on('notify', (_, item) => enqueue(item || {}));
 ipcMain.handle('set-pin', (_, on) => { config.pinned = !!on; saveConfig(); applyPin(); logLine('app', `항상 위 ${config.pinned ? '켬' : '끔'}`); return config.pinned; });
+ipcMain.handle('set-zoom', (_, z) => { if (ZOOMS.includes(z)) { config.zoom = z; saveConfig(); applyZoom(); logLine('app', `창 크기 ${Math.round(z * 100)}%`); } return zoomOf(); });
 ipcMain.handle('set-sound', (_, on) => { config.sound = !!on; saveConfig(); return config.sound; });
 ipcMain.on('win', (_, a) => {
   if (a === 'quit' || a === 'close') {

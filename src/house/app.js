@@ -512,6 +512,7 @@ const VIEWS = {
       <h4>프로그램</h4>
       <div class="set-row"><span>소리<br><span class="sub">효과음과 쪽지 도착 소리를 켜고 꺼요.</span></span><button class="switch" id="sndSw" aria-pressed="${ui.soundOn()}" aria-label="소리 켜기/끄기"></button></div>
       <div class="set-row"><span>다른 창 위에 고정<br><span class="sub">제목줄의 압정 버튼과 같아요.</span></span><button class="switch" id="pinSw" aria-pressed="${pinned}" aria-label="창 고정"></button></div>
+      <div class="set-row"><span>창 크기<br><span class="sub">모니터에 맞게 골라요.</span></span><span class="zooms" id="zooms">${[0.8, 0.9, 1, 1.1].map((z) => `<button class="abtn ghost" data-z="${z}" aria-pressed="${z === zoom}">${Math.round(z * 100)}%</button>`).join('')}</span></div>
       <h4>한글</h4>
       <div class="set-row"><span>한글 연결 확인<br><span class="sub">한글 버전과 지금 읽은 글자수를 보여 줘요.</span></span><button class="abtn" id="chk">확인하기</button></div>
       <div id="chkOut"></div>
@@ -537,6 +538,11 @@ const VIEWS = {
       } catch (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); }
     };
     pop.querySelector('#sndSw').onclick = async (e) => { const el = e.currentTarget; const v = !ui.soundOn(); ui.setSound(v); el.setAttribute('aria-pressed', v); await window.api.setSound(v); toast(v ? '소리를 켰어요' : '소리를 껐어요'); };
+    pop.querySelector('#zooms').onclick = async (e) => {
+      const b = e.target.closest('[data-z]'); if (!b) return;
+      zoom = await window.api.setZoom(Number(b.dataset.z));
+      pop.querySelectorAll('#zooms [data-z]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.z) === zoom)));
+    };
     pop.querySelector('#pinSw').onclick = async (e) => { const el = e.currentTarget; await setPinned(!pinned); el.setAttribute('aria-pressed', pinned); };
     pop.querySelector('#chk').onclick = () => hwpCheck(pop.querySelector('#chkOut'), pop.querySelector('#chk'));
     pop.querySelector('#pwGo').onclick = async () => {
@@ -598,6 +604,7 @@ function guessYear(v) { const m = String(v).match(/^(\d+)/); const n = m ? +m[1]
 
 // ---------- 제목줄 버튼 ----------
 let pinned = !!BOOT.pinned;
+let zoom = BOOT.zoom || 1;
 async function setPinned(v) { pinned = await window.api.setPin(v); $('#pinBtn').setAttribute('aria-pressed', pinned); }
 $('#pinBtn').setAttribute('aria-pressed', pinned);
 $('#pinBtn').onclick = () => setPinned(!pinned);

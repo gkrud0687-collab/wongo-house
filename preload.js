@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   onNotifyClosed: on('notify-closed'),
   setPin: (v) => ipcRenderer.invoke('set-pin', v),
   setSound: (v) => ipcRenderer.invoke('set-sound', v),
+  setZoom: (z) => ipcRenderer.invoke('set-zoom', z),
   win: (a) => ipcRenderer.send('win', a),
   log: (m) => ipcRenderer.send('log', String(m)),
   updateState: () => ipcRenderer.invoke('update-state'),

@@ -277,3 +277,6 @@ input[type=number]{appearance:textfield}
 .pop.settings .set-row .sub{display:inline-block;line-height:1.45;margin-top:2px}
 .abtn.twoline{line-height:1.2;text-align:center;padding:4px 10px;white-space:normal;flex:0 0 auto;width:max-content}
 .sel button small{white-space:nowrap}
+.zooms{display:flex;gap:4px;flex:0 0 auto}
+.zooms .abtn{font-size:12px;padding:3px 7px}
+.zooms .abtn[aria-pressed="true"]{background:#FCE6ED;border-color:#D9A5B6;color:#7A3550;font-weight:700}
