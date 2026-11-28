@@ -256,3 +256,23 @@ body{font-family:"Malgun Gothic",var(--body)}
 .sel button img{width:112px;height:112px}
 .sel button.is-taken img{filter:grayscale(.85);opacity:.5}
 .first .field{margin:6px 0}
+
+/* ===== 0.1.2 ===== */
+/* '빈 방'/'외출 중' 팻말: 각 층 문 한가운데, 글자 크기에 맞춘 네모 */
+.away{width:max-content;white-space:nowrap;line-height:20px;padding:0 7px;box-sizing:content-box}
+.room.attic .away{left:213px}
+.room.bedroom .away{left:216px}
+.room.living .away{left:219px}
+.room.study .away{left:218px}
+/* 숫자 칸의 위아래 화살표 없애기 */
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{appearance:textfield}
+/* 캐릭터 고르기: 이미 쓰는 캐릭터 안내 두 줄 */
+.sel .taken{white-space:nowrap;line-height:1.35;text-align:center;padding:3px 10px}
+/* 설정: 프로그램 화면 전체를 덮음 (제목줄 아래) */
+#layer .scrim:has(.pop.settings){align-items:stretch;justify-content:stretch;padding:0;background:#FFFBF5}
+.pop.settings{width:auto;flex:1;max-height:none;height:100%;box-sizing:border-box;border:0;border-radius:0;box-shadow:none;overflow:auto;padding:14px 18px 20px}
+.pop.settings .field{display:block;margin:4px 0}
+.pop.settings .set-row .sub{display:inline-block;line-height:1.45;margin-top:2px}
+.abtn.twoline{line-height:1.2;text-align:center;padding:4px 10px;white-space:normal;flex:0 0 auto;width:max-content}
+.sel button small{white-space:nowrap}

@@ -1,0 +1,17 @@
+/* 쪽지 쓰기 창: 알림 창과 같은 쪽지 종이. 종이를 잡고 끌면 창이 움직임 */
+.card{-webkit-app-region:drag;cursor:move}
+.card button,.card textarea,.who{-webkit-app-region:no-drag}
+.in{gap:4px}
+.hd{padding-right:30px}
+.hd b{font-size:20px}
+.q{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.6);border-radius:5px;padding:1px 6px}
+.who{display:flex;gap:4px;flex-wrap:wrap;margin:0}
+.who button{font:inherit;font-size:12px;font-weight:700;border:1.5px solid #E3CDB4;background:#fff;border-radius:12px;padding:1px 8px;cursor:pointer;display:flex;align-items:center;gap:3px;color:#4A3428}
+.who button img{width:16px;height:16px}
+.who button[aria-pressed="true"]{background:#FCE6ED;border-color:#D9A5B6}
+.who button:disabled{display:none}
+textarea{flex:1;min-height:0;width:100%;border:0;background:transparent;border-radius:6px;font:15px/27px "Malgun Gothic","Noto Sans KR",sans-serif;color:#3E2C22;padding:0 4px;resize:none;box-sizing:border-box;outline:none;cursor:text}
+textarea:focus{box-shadow:inset 0 0 0 1.5px #E3B9A0}
+textarea::placeholder{color:#A08A7A}
+.abtn:disabled{opacity:.45;cursor:not-allowed}
+.msg{position:absolute;left:70px;right:70px;top:280px;text-align:center;font-size:12px;font-weight:700;color:#9A3150}

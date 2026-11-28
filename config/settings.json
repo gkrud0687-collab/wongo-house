@@ -10,7 +10,7 @@
   },
   "mail": { "keep": 20, "maxLength": 200 },
   "goal": { "default": 3000, "min": 100, "max": 100000 },
-  "presence": { "heartbeatSec": 60, "staleSec": 180 },
+  "presence": { "heartbeatSec": 60, "staleSec": 900 },
   "lights": { "_설명": "동시에 이만큼 쓰면 집에 불이 켜져요", "writersForLight": 2 },
-  "update": { "firstCheckSec": 15, "everyHours": 3 }
+  "update": { "firstCheckSec": 15, "everyMinutes": 30 }
 }

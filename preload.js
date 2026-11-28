@@ -21,6 +21,13 @@ contextBridge.exposeInMainWorld('api', {
   updateInstall: () => ipcRenderer.invoke('update-install'),
   onUpdate: on('update'),
   reportProblem: () => ipcRenderer.invoke('report-problem'),
+  // 쪽지 쓰기 창
+  openCompose: (d) => ipcRenderer.send('compose-open', d),
+  onComposeInit: on('compose-init'),
+  composeSend: (d) => ipcRenderer.invoke('compose-send', d),
+  composeClose: () => ipcRenderer.send('compose-close'),
+  onComposeDo: on('compose-do'),
+  composeResult: (r) => ipcRenderer.send('compose-result', r),
   // 알림 창
   onNotifyShow: on('notify-show'),
   notifyDone: (r) => ipcRenderer.send('notify-done', r),

@@ -19,3 +19,7 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden;user-select:
 .abtn{font:inherit;font-size:12px;font-weight:700;border:1.5px solid #D9A5B6;background:#FCE6ED;color:#7A3550;border-radius:9px;padding:3px 10px;cursor:pointer;white-space:nowrap}
 .abtn.ghost{background:#fff;border-color:#E3CDB4;color:#4A3428}
 [hidden]{display:none!important}
+
+/* 종이를 잡고 끌면 알림 창을 옮길 수 있음 (버튼은 그대로 눌림) */
+.card{-webkit-app-region:drag}
+.card button{-webkit-app-region:no-drag}

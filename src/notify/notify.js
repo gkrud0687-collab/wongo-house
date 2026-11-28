@@ -26,8 +26,10 @@
     else tag.hidden = true;
     $('#time').textContent = item.time || '';
     const more = $('#more');
-    more.hidden = !item.more;
-    more.textContent = item.more ? `글 쓰는 동안 쪽지 ${item.more + 1}개가 왔어요. 나머지는 우편함에 있어요` : '';
+    more.hidden = !item.more && !item.whileOff;
+    more.textContent = item.whileOff
+      ? (item.more ? `꺼져 있는 동안 쪽지 ${item.more + 1}개가 왔어요. 나머지는 우편함에 있어요.` : '꺼져 있는 동안 온 쪽지예요.')
+      : (item.more ? `글 쓰는 동안 쪽지 ${item.more + 1}개가 왔어요. 나머지는 우편함에 있어요.` : '');
     const face = $('#face');
     face.hidden = !item.face; if (item.face) face.src = item.face;
     $('#text').textContent = item.text || '';

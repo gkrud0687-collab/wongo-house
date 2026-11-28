@@ -38,8 +38,19 @@ const serverNow = () => Date.now() + serverOffset + timeShift;
 const pad = (n) => String(n).padStart(2, '0');
 const dateKey = (t = serverNow()) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 onValue(ref(db, '.info/serverTimeOffset'), (s) => { serverOffset = Number(s.val()) || 0; window.api.serverOffset(serverOffset); });
-let connected = false;
-onValue(ref(db, '.info/connected'), (s) => { connected = !!s.val(); $('#net').classList.toggle('on', connected); $('#net').title = connected ? '서버에 연결됨' : '서버 연결 끊김 (다시 연결되면 저절로 맞춰져요)'; if (connected && me.uid && me.floor) writePresence(true); });
+let connected = false, lostAt = 0;
+onValue(ref(db, '.info/connected'), (s) => { const was = connected; connected = !!s.val(); if (was !== connected) window.api.log(`서버 연결 ${connected ? '됨' : '끊김'} (창 ${document.hidden ? '숨김' : '보임'})`); lostAt = connected ? 0 : Date.now(); $('#net').classList.toggle('on', connected); $('#net').title = connected ? '서버에 연결됨' : '서버 연결 끊김 (다시 연결되면 저절로 맞춰져요)'; if (connected && me.uid && me.floor) writePresence(true); });
+
+// 연결이 20초 넘게 끊겨 있으면 직접 다시 연결 (창을 다시 볼 때도 확인)
+let healing = false;
+function heal(reason) {
+  if (connected || healing) return;
+  healing = true; window.api.log('다시 연결 시도: ' + reason);
+  goOffline(db); setTimeout(() => { goOnline(db); healing = false; }, 500);
+}
+setInterval(() => { if (!connected && lostAt && Date.now() - lostAt > 20000) { lostAt = Date.now(); heal('20초 끊김'); } }, 5000);
+addEventListener('focus', () => heal('창 다시 봄'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) heal('창 다시 보임'); });
 
 // ---------- 상태 ----------
 const me = { uid: null, floor: null, name: '', goal: (S.goal && S.goal.default) || 3000 };
@@ -72,13 +83,13 @@ FLOORS.forEach((f) => {
 function uidOfFloor(fid) { return floorsMap[fid] || (fid === me.floor ? me.uid : null); }
 function isOnline(uid) {
   const p = presenceMap[uid]; if (!p) return false;
-  const stale = ((S.presence && S.presence.staleSec) || 180) * 1000;
+  const stale = ((S.presence && S.presence.staleSec) || 900) * 1000;
   return Object.values(p).some((d) => d && (serverNow() - Number(d.at || 0)) < stale);
 }
 const RANK = { writing: 3, thinking: 2, stopped: 1 };
 function liveStatus(uid) {
   const p = presenceMap[uid] || {}; let best = 'stopped';
-  const stale = ((S.presence && S.presence.staleSec) || 180) * 1000;
+  const stale = ((S.presence && S.presence.staleSec) || 900) * 1000;
   for (const d of Object.values(p)) { if (d && serverNow() - Number(d.at || 0) < stale && RANK[d.st] > RANK[best]) best = d.st; }
   return best;
 }
@@ -96,8 +107,9 @@ function viewOf(fid) {
   if (!uid || !u) return { fid, uid: null, empty: true };
   const online = isOnline(uid) || uid === me.uid;
   const cur = totalOf(uid), goal = goalOf(uid);
-  const st = !online ? 'off' : cur >= goal ? 'done' : (uid === me.uid ? myStatus() : liveStatus(uid));
-  return { fid, uid, name: u.name || '이름 없음', online, cur, goal, st, me: uid === me.uid };
+  const act = !online ? 'off' : (uid === me.uid ? myStatus() : liveStatus(uid));
+  const st = !online ? 'off' : cur >= goal ? 'done' : act;
+  return { fid, uid, name: u.name || '이름 없음', online, cur, goal, st, act, me: uid === me.uid };
 }
 
 function renderRoom(fid) {
@@ -160,15 +172,15 @@ function tick() {
     if (R.anim && t < R.animEnd) act = R.anim;
     else {
       R.anim = null;
-      const roams = v.online && (v.st === 'thinking' || v.st === 'done');
+      const roams = v.online && v.act === 'thinking';
       if (roams) {
-        if (R.wait > 0) { R.wait -= dt; act = ACT[v.st]; }
+        if (R.wait > 0) { R.wait -= dt; act = ACT[v.act]; }
         else {
           const d = R.tx - R.x;
-          if (Math.abs(d) < 2) { R.wait = 1.5 + Math.random() * 2.5; R.tx = 10 + Math.random() * 180; act = ACT[v.st]; }
+          if (Math.abs(d) < 2) { R.wait = 1.5 + Math.random() * 2.5; R.tx = 10 + Math.random() * 180; act = ACT[v.act]; }
           else { R.dir = d > 0 ? 1 : -1; R.x += R.dir * 38 * dt; act = 'walk'; }
         }
-      } else act = ACT[v.st] || 'idle';
+      } else act = ACT[v.act] || 'idle';
     }
     const src = frameSrc(f.ch, act, t);
     if (R.img.getAttribute('src') !== src) R.img.setAttribute('src', src);
@@ -185,7 +197,7 @@ function celebrate(fid) {
   const el = document.createElement('img'); el.className = 'fx'; el.src = 'assets/effects/celebration_02.png';
   el.style.cssText = `left:${cx - 39}px;top:${cy - 39}px;width:78px;height:78px`; house.appendChild(el);
   el.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.18 }, { transform: 'scale(1)', opacity: 1, offset: 0.28 }, { transform: 'scale(1)', opacity: 1, offset: 0.8 }, { transform: 'translateY(-14px) scale(.9)', opacity: 0 }], { duration: 2000, easing: 'ease-out' }).onfinish = () => el.remove();
-  R.anim = 'happy'; R.animEnd = now() + 2;
+  R.anim = 'happy'; R.animEnd = now() + 4;   // 달성한 순간에만 기뻐하고, 그 뒤엔 평소 몸짓
 }
 
 // ---------- 내 글쓰기 상태 ----------
@@ -257,7 +269,15 @@ setInterval(() => { const d = dateKey(); if (d !== today) { today = d; subscribe
 
 // ---------- Firebase 구독 ----------
 let unsubDays = null;
+// 날짜가 바뀌면 한 번 알려 줌 (자정에 목표가 새로 시작됨)
+let lastDayNotice = today;
+function newDayNotice() {
+  if (lastDayNotice === today) return;
+  lastDayNotice = today;
+  if (me.floor) toast('새 날이 시작됐어요. 오늘 글자수는 0부터 다시 세요.');
+}
 function subscribeDays() {
+  newDayNotice();
   if (unsubDays) unsubDays();
   daysMap = {}; lastSentCount = null; doneSeen = {};
   const day = today;
@@ -312,16 +332,16 @@ function firstRun(floors) {
   let pick = null;
   const pop = open(`<h3>원고 하우스에 어서 와요</h3><p class="sub">함께 쓸 캐릭터를 골라요. 고른 캐릭터의 층이 내 방이 돼요</p>
     <div class="sel" id="sel">${FLOORS.map((f) => { const taken = !!floors[f.id]; const nm = taken && usersMap[floors[f.id]] ? usersMap[floors[f.id]].name : '';
-      return `<button data-f="${f.id}" aria-pressed="false" class="${taken ? 'is-taken' : ''}"><img src="assets/chars/char${f.ch}_select.png" alt=""><b>${f.label}</b>${nm ? `<span class="nm2">${esc(nm)}</span>` : ''}<small>${taken ? '다른 친구가 쓰는 중 · 내 다른 PC면 눌러요' : '고를 수 있어요'}</small>${taken ? '<span class="taken">사용 중</span>' : ''}</button>`; }).join('')}</div>
+      return `<button data-f="${f.id}" aria-pressed="false" class="${taken ? 'is-taken' : ''}"><img src="assets/chars/char${f.ch}_select.png" alt=""><b>${f.label}</b>${nm ? `<span class="nm2">${esc(nm)}</span>` : ''}<small>${taken ? '다른 친구가 쓰는 중!<br>내 다른 PC면 눌러 주세요!' : '고를 수 있어요'}</small>${taken ? '<span class="taken">사용 중</span>' : ''}</button>`; }).join('')}</div>
     <div id="pickArea"></div>`, 'first', { locked: true });
   const area = pop.querySelector('#pickArea');
   function showNew() {
     area.innerHTML = `<label class="field">캐릭터 이름 (내가 정해요, 8자까지) <input id="fName" maxlength="8" placeholder="예: 레아"></label>
-      <label class="field">하루 목표 글자수 (공백 포함) <input id="fGoal" type="number" min="${S.goal.min}" max="${S.goal.max}" step="100" value="${me.goal}"></label>
+      <label class="field">하루 목표 글자수 (공백 포함) <input id="fGoal" type="text" inputmode="numeric" value="${me.goal}"></label>
       <div class="err" id="fErr"></div>
       <button class="abtn" id="fGo" style="width:100%;padding:8px">이 캐릭터로 시작하기</button>`;
     area.querySelector('#fGo').onclick = async () => {
-      const name = area.querySelector('#fName').value.trim(); const goal = Math.round(Number(area.querySelector('#fGoal').value));
+      const name = area.querySelector('#fName').value.trim(); const goal = Math.round(Number(String(area.querySelector('#fGoal').value).replace(/[^0-9]/g, '')));
       const err = area.querySelector('#fErr');
       if (!name) { err.textContent = '캐릭터 이름을 써 주세요'; return; }
       if (!(goal >= S.goal.min && goal <= S.goal.max)) { err.textContent = `목표는 ${fmt(S.goal.min)}~${fmt(S.goal.max)}자 사이로 정해 주세요`; return; }
@@ -383,22 +403,36 @@ function subscribeMail() {
     list.slice(KEEP).forEach((m) => remove(ref(db, `mail/${me.uid}/${m.id}`)).catch(() => {}));
     mails = list.slice(0, KEEP);
     badge();
+    announceNew(mails);
     if (ui.current() === 'mailbox') VIEWS.mailbox(true);
   }, (err) => { window.api.log('구독 끊김 mail: ' + (err && (err.code || err.message))); setTimeout(subscribeMail, 5000); });
-  // 켜진 뒤 새로 온 쪽지만 모니터 가운데에 띄움
-  mailAddUnsub = onChildAdded(q, (c) => {
-    const m = { id: c.key, ...c.val() };
-    if (!m.ts || m.ts < bootAt + serverOffset - 5000) return;
-    announce(m);
-  });
+}
+// 마지막으로 알린 쪽지 시각을 이 PC에 기억 → 켜져 있을 때 새로 온 쪽지, 꺼져 있는 동안 온 쪽지 모두 띄움
+let mailFirst = true;
+const seenKey = () => 'wh.mailSeen.' + me.uid;
+function announceNew(list) {
+  let seen = 0; try { seen = Number(localStorage.getItem(seenKey())) || 0; } catch {}
+  const fresh = list.filter((m) => m.from !== me.uid && m.ts && m.ts > seen).sort((x, y) => x.ts - y.ts);
+  const max = list.reduce((a, m) => Math.max(a, m.ts || 0), seen);
+  try { localStorage.setItem(seenKey(), String(max)); } catch {}
+  if (!fresh.length) { mailFirst = false; return; }
+  if (mailFirst) {
+    // 켜기 전에 온 쪽지: 가장 최근 1개를 띄우고 나머지 수를 알려 줌
+    mailFirst = false;
+    const last = fresh[fresh.length - 1];
+    window.api.log(`꺼져 있는 동안 온 쪽지 ${fresh.length}개`);
+    announce(last, fresh.length - 1, true);
+    return;
+  }
+  fresh.forEach((m) => announce(m));
 }
 function senderInfo(uid) {
   const u = usersMap[uid] || {}; const f = FLOOR_BY_ID[u.floor] || null;
   return { name: u.name || '친구', face: f ? face(f.ch) : null };
 }
-function announce(m, extra) {
+function announce(m, extra, whileOff) {
   const s = senderInfo(m.from);
-  window.api.notify({ kind: 'note', id: m.id, title: `${s.name}의 쪽지`, text: m.text, all: !!m.all, time: timeLabel(m.ts, serverNow()), face: s.face, more: extra || 0 });
+  window.api.notify({ kind: 'note', id: m.id, whileOff: !!whileOff, title: `${s.name}의 쪽지`, text: m.text, all: !!m.all, time: timeLabel(m.ts, serverNow()), face: s.face, more: extra || 0 });
 }
 function badge() { const b = $('#mailBadge'); b.textContent = mails.length; b.hidden = !mails.length; }
 function others() { return FLOORS.map((f) => uidOfFloor(f.id)).filter((u) => u && u !== me.uid && usersMap[u]); }
@@ -413,39 +447,25 @@ async function sendMail(to, text, replyTo) {
   if (replyTo) await remove(ref(db, `mail/${me.uid}/${replyTo.id}`)).catch(() => {});   // 답장하면 내 우편함에서만 지움
   return targets.length;
 }
+// 쪽지 쓰기·답장은 모니터 가운데 따로 뜨는 창에서 (끌어서 옮길 수 있고, 보내면 저절로 닫힘)
 function compose(reply) {
   if (!me.floor) return;
-  let to = reply ? (reply.all ? 'all' : reply.from) : 'all';
-  const rs = reply && senderInfo(reply.from);
-  const pop = open(`<div class="in">
-    <div class="hd"><b>${reply ? '답장 쓰기' : '쪽지 쓰기'}</b><span>${reply ? (reply.all ? '전체 쪽지라 답장도 모두에게 가요' : esc(rs.name) + '에게만 가요') : '받는 사람을 골라요'}</span></div>
-    <div class="who" id="who"></div>
-    ${reply ? `<div class="q">↳ ${esc(rs.name)}: ${esc(reply.text)}</div>` : ''}
-    <textarea id="noteText" maxlength="${MAXLEN}" placeholder="여기에 쪽지를 써요"></textarea></div>
-    <div class="ft"><span class="cnt" id="cnt">0 / ${MAXLEN}</span><button class="abtn ghost" id="cancelNote">닫기</button><button class="abtn" id="sendNote">보내기</button></div>`, 'paper', { name: 'compose' });
-  pop.style.backgroundImage = 'url(assets/mail/note_paper.png)';
-  const who = pop.querySelector('#who'), ta = pop.querySelector('#noteText');
-  ta.oninput = () => { pop.querySelector('#cnt').textContent = ta.value.length + ' / ' + MAXLEN; };
-  function rw() {
-    const list = others();
-    who.innerHTML = `<button data-to="all" aria-pressed="${to === 'all'}">전체</button>` + list.map((uid) => { const s = senderInfo(uid);
-      return `<button data-to="${uid}" aria-pressed="${to === uid}" title="${isOnline(uid) ? '' : '외출 중 (켜면 받아요)'}">${s.face ? `<img src="${s.face}" alt="">` : ''}${esc(s.name)}</button>`; }).join('');
-    if (reply) who.querySelectorAll('button').forEach((b) => { b.disabled = b.dataset.to !== String(to); });
-  }
-  rw();
-  who.onclick = (e) => { const b = e.target.closest('button'); if (!b || reply) return; to = b.dataset.to; rw(); };
-  pop.querySelector('#cancelNote').onclick = () => close();
-  pop.querySelector('#sendNote').onclick = async () => {
-    const txt = ta.value.trim(); if (!txt) { toast('쪽지 내용을 써 주세요'); return; }
-    const btn = pop.querySelector('#sendNote'); btn.disabled = true;
-    try {
-      await sendMail(to, txt, reply);
-      close();
-      toast((to === 'all' ? '모두에게' : senderInfo(to).name + '에게') + (reply ? ' 답장을 보냈어요. 받은 쪽지는 지웠어요' : ' 쪽지를 보냈어요'));
-    } catch (e) { btn.disabled = false; toast(e.message.includes('PERMISSION') ? '보낼 수 없어요 (권한)' : e.message); }
-  };
-  setTimeout(() => ta.focus(), 50);
+  const friends = others().map((uid) => { const s = senderInfo(uid); return { uid, name: s.name, face: s.face, online: isOnline(uid) }; });
+  const r = reply ? { id: reply.id, from: reply.from, all: !!reply.all, text: reply.text, name: senderInfo(reply.from).name } : null;
+  if (ui.current() === 'mailbox') close();
+  window.api.openCompose({ reply: r, friends, maxLen: MAXLEN });
 }
+window.api.onComposeDo(async (d) => {
+  try {
+    const reply = d.replyId ? (mails.find((x) => x.id === d.replyId) || { id: d.replyId }) : null;
+    await sendMail(d.to, String(d.text || '').slice(0, MAXLEN), reply);
+    window.api.composeResult({ reqId: d.reqId, ok: true });
+    toast((d.to === 'all' ? '모두에게' : senderInfo(d.to).name + '에게') + (reply ? ' 답장을 보냈어요. 받은 쪽지는 지웠어요' : ' 쪽지를 보냈어요'));
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    window.api.composeResult({ reqId: d.reqId, ok: false, msg: msg.includes('PERMISSION') ? '보낼 수 없어요 (권한).' : msg });
+  }
+});
 window.api.onOpenReply((id) => { const m = mails.find((x) => x.id === id); if (m) compose(m); else VIEWS.mailbox(); });
 window.api.onNotifyClosed((r) => {
   if (r && r.kind === 'note' && r.action === 'timeout') $('#mailBtn').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 350 });
@@ -467,25 +487,26 @@ const VIEWS = {
     if (!me.floor) return;
     const linked = auth.currentUser && auth.currentUser.providerData.some((p) => p.providerId === 'password');
     const pop = open(`<h3>설정</h3>
+      <h4>나와 하루 목표</h4>
       <label class="field">내 캐릭터 이름 <input id="setName" value="${esc(me.name)}" maxlength="8"></label>
-      <label class="field">하루 목표 글자수 (공백 포함) <input id="setGoal" type="number" min="${S.goal.min}" max="${S.goal.max}" step="100" value="${goalOf(me.uid)}"></label>
+      <label class="field">하루 목표 글자수 (공백 포함) <input id="setGoal" type="text" inputmode="numeric" value="${goalOf(me.uid)}"></label>
       <div style="text-align:right"><button class="abtn" id="save">저장</button></div>
       <h4>프로그램</h4>
-      <div class="set-row"><span>소리</span><button class="switch" id="sndSw" aria-pressed="${ui.soundOn()}" aria-label="소리 켜기/끄기"></button></div>
-      <div class="set-row"><span>다른 창 위에 고정<br><span class="sub">제목줄의 압정 버튼과 같아요</span></span><button class="switch" id="pinSw" aria-pressed="${pinned}" aria-label="창 고정"></button></div>
+      <div class="set-row"><span>소리<br><span class="sub">효과음과 쪽지 도착 소리를 켜고 꺼요.</span></span><button class="switch" id="sndSw" aria-pressed="${ui.soundOn()}" aria-label="소리 켜기/끄기"></button></div>
+      <div class="set-row"><span>다른 창 위에 고정<br><span class="sub">제목줄의 압정 버튼과 같아요.</span></span><button class="switch" id="pinSw" aria-pressed="${pinned}" aria-label="창 고정"></button></div>
       <h4>한글</h4>
-      <div class="set-row"><span>한글 연결 확인<br><span class="sub">한글 버전과 지금 읽은 글자수를 보여 줘요</span></span><button class="abtn" id="chk">확인하기</button></div>
+      <div class="set-row"><span>한글 연결 확인<br><span class="sub">한글 버전과 지금 읽은 글자수를 보여 줘요.</span></span><button class="abtn" id="chk">확인하기</button></div>
       <div id="chkOut"></div>
       <h4>다른 PC에서도 쓰기</h4>
-      <div class="set-row"><span>${linked ? '연결 비밀번호가 정해져 있어요' : '연결 비밀번호를 정하면, 다른 PC에서 내 층을 누르고 이 비밀번호로 연결할 수 있어요'}<br><span class="sub">이메일 주소는 필요 없어요. 6자 이상</span></span></div>
+      <div class="set-row"><span>${linked ? '연결 비밀번호가 정해져 있어요.' : '연결 비밀번호를 설정하면, 다른 PC에서 내 층을 누르고<br>해당 비밀번호로 연결할 수 있어요.'}<br><span class="sub">이메일 주소는 필요 없어요. 6자 이상으로 정해요.</span></span></div>
       <div style="display:flex;gap:6px;align-items:center"><input id="pw" type="password" maxlength="40" placeholder="${linked ? '새 비밀번호' : '비밀번호 정하기'}" style="flex:1;font:inherit;border:1.5px solid #E3CDB4;border-radius:8px;padding:5px 8px"><button class="abtn" id="pwGo">${linked ? '바꾸기' : '정하기'}</button></div>
       <div class="err" id="pwErr"></div>
       <h4>버전과 도움</h4>
       <div class="set-row"><span id="verTxt">버전 ${BOOT.version}</span><button class="abtn ghost" id="upd">업데이트 확인</button></div>
-      <div class="set-row"><span>문제 알려 주기<br><span class="sub">진단 기록 파일을 바탕 화면에 만들어요. 그 파일을 보내 주세요</span></span><button class="abtn ghost" id="diag">파일 만들기</button></div>
+      <div class="set-row"><span>문제 알려 주기<br><span class="sub">진단 기록 파일을 바탕 화면에 만들어요.<br>그 파일을 보내 주세요.</span></span><button class="abtn ghost twoline" id="diag">파일<br>만들기</button></div>
       <div id="testkitHost"></div>`, 'settings', { name: 'settings' });
     pop.querySelector('#save').onclick = async () => {
-      const n = pop.querySelector('#setName').value.trim(); const g = Math.round(Number(pop.querySelector('#setGoal').value));
+      const n = pop.querySelector('#setName').value.trim(); const g = Math.round(Number(String(pop.querySelector('#setGoal').value).replace(/[^0-9]/g, '')));
       if (!n) { toast('이름을 써 주세요'); return; }
       if (!(g >= S.goal.min && g <= S.goal.max)) { toast(`목표는 ${fmt(S.goal.min)}~${fmt(S.goal.max)}자 사이예요`); return; }
       try {
@@ -496,8 +517,8 @@ const VIEWS = {
         renderAll(); toast('저장했어요');
       } catch (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); }
     };
-    pop.querySelector('#sndSw').onclick = async (e) => { const v = !ui.soundOn(); ui.setSound(v); await window.api.setSound(v); e.currentTarget.setAttribute('aria-pressed', v); };
-    pop.querySelector('#pinSw').onclick = async (e) => { await setPinned(!pinned); e.currentTarget.setAttribute('aria-pressed', pinned); };
+    pop.querySelector('#sndSw').onclick = async (e) => { const el = e.currentTarget; const v = !ui.soundOn(); ui.setSound(v); el.setAttribute('aria-pressed', v); await window.api.setSound(v); toast(v ? '소리를 켰어요' : '소리를 껐어요'); };
+    pop.querySelector('#pinSw').onclick = async (e) => { const el = e.currentTarget; await setPinned(!pinned); el.setAttribute('aria-pressed', pinned); };
     pop.querySelector('#chk').onclick = () => hwpCheck(pop.querySelector('#chkOut'), pop.querySelector('#chk'));
     pop.querySelector('#pwGo').onclick = async () => {
       const pw = pop.querySelector('#pw').value; const err = pop.querySelector('#pwErr');
@@ -511,7 +532,7 @@ const VIEWS = {
     };
     pop.querySelector('#upd').onclick = async () => { await window.api.updateCheck(); pop.querySelector('#verTxt').textContent = '업데이트 확인 중…'; };
     window.api.updateState().then((u) => { const t = pop.querySelector('#verTxt'); if (t) t.textContent = updateText(u); });
-    pop.querySelector('#diag').onclick = async () => { try { const p = await window.api.reportProblem(); toast('바탕 화면에 진단 파일을 만들었어요'); window.api.log('진단 파일 ' + p); } catch (e) { toast('만들지 못했어요: ' + e.message); } };
+    pop.querySelector('#diag').onclick = async () => { try { const r = await window.api.reportProblem(); if (r && r.ok) toast(`${r.where}에 "${r.name}" 파일을 만들었어요`); else toast('만들지 못했어요: ' + ((r && r.error) || '')); } catch (e) { toast('만들지 못했어요: ' + e.message); } };
     if (BOOT.isTest) mountTestkit(pop.querySelector('#testkitHost'), testkitCtx);
   },
 };

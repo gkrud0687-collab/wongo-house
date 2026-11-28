@@ -1,6 +1,6 @@
 // 원고 하우스 — main process
 // 집 창(480×732), 모니터 가운데 알림 창, 한글 글자수 읽기, 자동 업데이트를 맡음.
-const { app, BrowserWindow, ipcMain, screen, Menu, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Menu, dialog, shell, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -22,6 +22,10 @@ app.setPath('userData', path.join(app.getPath('appData'), (IS_TEST ? 'WongoHouse
 // 투명 알림 창이 다른 창 뒤에서 사라지는 문제 막기 (꼬물이 마을에서 검증)
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// 그래픽 카드 가속을 끔: 알림이 닫혀도 남아 보이거나, 작업 표시줄을 눌러도 창이 안 뜨는 문제 줄이기 (꼬물이 마을과 같음)
+app.disableHardwareAcceleration();
+// 창이 뒤에 있어도 Windows 가 프로그램을 재우지 않게 (접속 점이 회색으로 바뀌는 문제)
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
@@ -78,14 +82,24 @@ function createHouse() {
     width: W, height: H, useContentSize: true, ...pos, frame: false, resizable: false, maximizable: false,
     backgroundColor: '#FFF9F1', title: APP_TITLE, icon: ICON, show: false, webPreferences: webPrefs,
   });
-  houseWin.setAlwaysOnTop(!!config.pinned);
+  applyPin();
   houseWin.loadFile(path.join(__dirname, 'house.html'));
   houseWin.once('ready-to-show', () => houseWin.show());
   houseWin.on('moved', () => { const [x, y] = houseWin.getPosition(); config.bounds = { x, y }; saveConfig(); });
   houseWin.on('close', () => { quitting = true; });
   houseWin.on('closed', () => { houseWin = null; app.quit(); });
-  houseWin.webContents.on('render-process-gone', (_, d) => logLine('house', `화면이 멈춤: ${d.reason}`));
+  // 화면이 갑자기 꺼지면 기록하고 다시 띄움 (프로그램이 저절로 닫히던 문제)
+  houseWin.webContents.on('render-process-gone', (_, d) => {
+    logLine('house', `화면이 멈춤: ${d.reason} (${d.exitCode})`);
+    if (d.reason !== 'clean-exit' && houseWin && !houseWin.isDestroyed()) setTimeout(() => { try { houseWin.reload(); } catch {} }, 800);
+  });
+  houseWin.webContents.on('unresponsive', () => logLine('house', '화면이 응답 없음'));
+  houseWin.on('blur', () => { if (config.pinned) applyPin(); });
   houseWin.webContents.on('console-message', (e) => { if (e.level === 'warning' || e.level === 'error') logLine('house', e.message); });
+}
+function applyPin() {
+  if (!houseWin || houseWin.isDestroyed()) return;
+  if (config.pinned) houseWin.setAlwaysOnTop(true, 'floating'); else houseWin.setAlwaysOnTop(false);
 }
 const toHouse = (ch, data) => { if (houseWin && !houseWin.isDestroyed()) houseWin.webContents.send(ch, data); };
 
@@ -95,7 +109,7 @@ const toHouse = (ch, data) => { if (houseWin && !houseWin.isDestroyed()) houseWi
 // 한글에서 글자가 바뀌는 동안에는 모아 두고, 손을 멈춘 뒤 deferMinutes 가 지나면 띄움 (뽀모도로 끝 등 immediate 는 예외).
 const NOTIFY_W = 460, NOTIFY_H = 360;
 const queue = [];
-let showing = null;
+let showing = null, showingAt = 0;
 let notifyReady = false;
 function deferMs() { return ((SETTINGS.notify && SETTINGS.notify.deferMinutes) ?? 3) * 60 * 1000; }
 function typingRecently() { return !!hwp && hwp.lastChangeAt > 0 && Date.now() - hwp.lastChangeAt < deferMs(); }
@@ -103,14 +117,14 @@ function ensureNotifyWin() {
   if (notifyWin && !notifyWin.isDestroyed()) return notifyWin;
   notifyReady = false;
   notifyWin = new BrowserWindow({
-    width: NOTIFY_W, height: NOTIFY_H, frame: false, transparent: true, resizable: false, movable: false,
+    width: NOTIFY_W, height: NOTIFY_H, frame: false, transparent: true, resizable: false, movable: true,
     skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, hasShadow: false,
     title: APP_TITLE + ' 알림', webPreferences: webPrefs,
   });
   notifyWin.setAlwaysOnTop(true, 'screen-saver');
   notifyWin.setVisibleOnAllWorkspaces(true);
   notifyWin.loadFile(path.join(__dirname, 'notify.html'));
-  notifyWin.webContents.once('did-finish-load', () => { notifyReady = true; pump(); });
+  notifyWin.webContents.once('did-finish-load', () => { setTimeout(() => { notifyReady = true; pump(); }, 400); });
   notifyWin.on('closed', () => { notifyWin = null; notifyReady = false; });
   return notifyWin;
 }
@@ -140,26 +154,65 @@ function pump() {
   queue.splice(queue.indexOf(item), 1);
   const w = ensureNotifyWin();
   if (!notifyReady) { queue.unshift(item); return; }
-  showing = item;
+  showing = item; showingAt = Date.now();
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   w.setBounds({ x: Math.round(d.x + (d.width - NOTIFY_W) / 2), y: Math.round(d.y + (d.height - NOTIFY_H) / 2), width: NOTIFY_W, height: NOTIFY_H });
   w.webContents.send('notify-show', { ...item, shrinkAfterSec: (SETTINGS.notify && SETTINGS.notify.shrinkAfterSec) || 15, sound: config.sound });
   w.showInactive();
   w.setAlwaysOnTop(true, 'screen-saver');
 }
-setInterval(pump, 5000);
+setInterval(() => {
+  // 알림 창이 대답 없이 오래 떠 있으면(멈춤) 풀어 줌: 다음 쪽지가 안 뜨던 문제
+  const limit = (((SETTINGS.notify && SETTINGS.notify.shrinkAfterSec) || 15) + 20) * 1000;
+  if (showing && Date.now() - showingAt > limit) { logLine('notify', '알림 창이 멈춰서 다시 시작'); showing = null; hideNotify(); }
+  pump();
+}, 5000);
+function hideNotify() {
+  if (!notifyWin || notifyWin.isDestroyed()) return;
+  // 숨기기 전에 화면 밖으로 옮김: 닫았는데 그림이 남아 보이는 문제 막기
+  try { notifyWin.setBounds({ x: -10000, y: -10000, width: NOTIFY_W, height: NOTIFY_H }); } catch {}
+  notifyWin.hide();
+}
 ipcMain.on('notify-done', (_, r) => {
   const item = showing; showing = null;
-  if (notifyWin && !notifyWin.isDestroyed()) notifyWin.hide();
+  hideNotify();
   if (item && r && r.action === 'reply') {
-    showHouse();
-    toHouse('open-reply', item.id);
+    toHouse('open-reply', item.id);     // 집 창이 답장 창(모니터 가운데)을 띄움
   } else if (item && r && r.action === 'open') {
     showHouse();
   }
   toHouse('notify-closed', { kind: item && item.kind, action: r && r.action });
   setTimeout(pump, 400);
 });
+// ---------- 쪽지 쓰기 창 (모니터 가운데, 끌어서 옮기기) ----------
+let composeWin = null, composeData = null, composeReq = 0;
+const composeWaits = new Map();
+ipcMain.on('compose-open', (_, d) => {
+  composeData = d || {};
+  const d0 = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const b = { x: Math.round(d0.x + (d0.width - NOTIFY_W) / 2), y: Math.round(d0.y + (d0.height - NOTIFY_H) / 2), width: NOTIFY_W, height: NOTIFY_H };
+  if (composeWin && !composeWin.isDestroyed()) {
+    composeWin.setBounds(b); composeWin.webContents.send('compose-init', composeData); composeWin.show(); composeWin.focus(); return;
+  }
+  composeWin = new BrowserWindow({
+    ...b, frame: false, transparent: true, resizable: false, skipTaskbar: true, show: false, alwaysOnTop: true,
+    hasShadow: false, title: APP_TITLE + ' 쪽지', webPreferences: webPrefs,
+  });
+  composeWin.setAlwaysOnTop(true, 'floating');
+  composeWin.loadFile(path.join(__dirname, 'compose.html'));
+  composeWin.webContents.once('did-finish-load', () => { composeWin.webContents.send('compose-init', composeData); composeWin.show(); composeWin.focus(); });
+  composeWin.on('closed', () => { composeWin = null; });
+});
+ipcMain.on('compose-close', () => { if (composeWin && !composeWin.isDestroyed()) composeWin.close(); });
+ipcMain.handle('compose-send', (_, d) => new Promise((resolve) => {
+  if (!houseWin || houseWin.isDestroyed()) return resolve({ ok: false, msg: '집 창이 닫혀 있어요.' });
+  const id = ++composeReq;
+  const t = setTimeout(() => { composeWaits.delete(id); resolve({ ok: false, msg: '인터넷이 느려서 못 보냈어요. 다시 눌러 주세요.' }); }, 15000);
+  composeWaits.set(id, (r) => { clearTimeout(t); resolve(r); if (r && r.ok && composeWin && !composeWin.isDestroyed()) composeWin.close(); });
+  toHouse('compose-do', { ...d, reqId: id });
+}));
+ipcMain.on('compose-result', (_, r) => { const f = r && composeWaits.get(r.reqId); if (f) { composeWaits.delete(r.reqId); f(r); } });
+
 function showHouse() { if (!houseWin) return; if (houseWin.isMinimized()) houseWin.restore(); houseWin.show(); houseWin.focus(); }
 
 // ---------- 화면과 주고받기 ----------
@@ -175,7 +228,7 @@ ipcMain.handle('hwp-days', () => (hwp ? hwp.days() : {}));
 ipcMain.handle('hwp-refresh', () => { if (hwp) hwp.rediagnose(); return true; });
 ipcMain.handle('hwp-check', async () => (hwp ? hwp.checkConnection() : { ok: false }));
 ipcMain.on('notify', (_, item) => enqueue(item || {}));
-ipcMain.handle('set-pin', (_, on) => { config.pinned = !!on; saveConfig(); if (houseWin) houseWin.setAlwaysOnTop(config.pinned); return config.pinned; });
+ipcMain.handle('set-pin', (_, on) => { config.pinned = !!on; saveConfig(); applyPin(); logLine('app', `항상 위 ${config.pinned ? '켬' : '끔'}`); return config.pinned; });
 ipcMain.handle('set-sound', (_, on) => { config.sound = !!on; saveConfig(); return config.sound; });
 ipcMain.on('win', (_, a) => { if (!houseWin) return; if (a === 'min') houseWin.minimize(); if (a === 'close') houseWin.close(); });
 ipcMain.on('log', (_, m) => logLine('house', m));
@@ -208,10 +261,18 @@ function writeDiagnostics() {
   add('\n===== 한글 연결 기록 (최근) =====\n' + tail(HWP_LOG(), 60000));
   const d = new Date();
   const name = `원고하우스_진단_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
-  const out = path.join(app.getPath('desktop'), name);
-  fs.writeFileSync(out, '﻿' + lines.join('\r\n'), 'utf8');
-  shell.showItemInFolder(out);
-  return out;
+  // 바탕 화면에 못 만들면 문서 폴더, 그래도 안 되면 프로그램 기록 폴더
+  const places = [['바탕 화면', () => app.getPath('desktop')], ['문서 폴더', () => app.getPath('documents')], ['프로그램 기록 폴더', () => app.getPath('userData')]];
+  let lastErr = '';
+  for (const [where, dir] of places) {
+    try {
+      const out = path.join(dir(), name);
+      fs.writeFileSync(out, '\ufeff' + lines.join('\r\n'), 'utf8');
+      logLine('app', `진단 파일 ${out}`);
+      return { ok: true, where, name, path: out };
+    } catch (e) { lastErr = e && (e.code || e.message); logLine('app', `진단 파일 실패 (${where}): ${lastErr}`); }
+  }
+  return { ok: false, error: lastErr };
 }
 
 // ---------- 자동 업데이트 (설치본만: GitHub Releases → Setup.exe + latest.yml) ----------
@@ -241,8 +302,14 @@ function startUpdater() {
   });
   const u = SETTINGS.update || {};
   setTimeout(() => checkUpdate(false), (u.firstCheckSec || 15) * 1000);
-  setInterval(() => { if (updateState !== 'ready') checkUpdate(false); }, (u.everyHours || 3) * 60 * 60 * 1000);
+  setInterval(() => { if (updateState !== 'ready') checkUpdate(false); }, (u.everyMinutes || 30) * 60 * 1000);
 }
+
+// ---------- 갑자기 꺼짐 기록 ----------
+process.on('uncaughtException', (e) => { try { logLine('app', `예상 못한 오류: ${e && (e.stack || e.message)}`); } catch {} });
+process.on('unhandledRejection', (e) => { try { logLine('app', `처리 안 된 오류: ${e && (e.stack || e.message || e)}`); } catch {} });
+app.on('child-process-gone', (_, d) => { try { logLine('app', `하위 프로세스 꺼짐: ${d.type} ${d.reason} (${d.exitCode})`); } catch {} });
+app.on('before-quit', () => { try { logLine('app', '프로그램 끝냄'); } catch {} });
 
 // ---------- 시작 ----------
 app.on('second-instance', () => showHouse());
@@ -257,6 +324,8 @@ app.whenReady().then(() => {
   });
   createHouse();
   hwp.start();
+  try { powerSaveBlocker.start('prevent-app-suspension'); } catch {}
+  setTimeout(ensureNotifyWin, 2000);   // 알림 창을 미리 만들어 둠: 처음 오는 쪽지가 안 보이던 문제
   startUpdater();
 });
 app.on('before-quit', () => { quitting = true; if (hwp) hwp.stop(); });

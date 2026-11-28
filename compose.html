@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
+<title>원고 하우스 쪽지 쓰기</title>
+<link rel="stylesheet" href="src/notify/notify.css">
+<link rel="stylesheet" href="src/compose/compose.css">
+</head>
+<body>
+<div class="card pop-in" id="card">
+  <div class="in">
+    <div class="hd"><b id="title">쪽지 쓰기</b><span id="sub"></span></div>
+    <div class="who" id="who"></div>
+    <div class="q" id="quote" hidden></div>
+    <textarea id="text" placeholder="여기에 쪽지를 써요"></textarea>
+  </div>
+  <div class="ft"><span class="cnt" id="cnt"></span><button class="abtn ghost" id="cancel">닫기</button><button class="abtn" id="send">보내기</button></div>
+  <div class="msg" id="msg" hidden></div>
+</div>
+<script src="src/compose/compose.js"></script>
+</body>
+</html>
