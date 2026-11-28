@@ -99,7 +99,7 @@ function createHouse() {
 }
 function applyPin() {
   if (!houseWin || houseWin.isDestroyed()) return;
-  if (config.pinned) houseWin.setAlwaysOnTop(true, 'floating'); else houseWin.setAlwaysOnTop(false);
+  if (config.pinned) { houseWin.setAlwaysOnTop(true, 'screen-saver'); houseWin.moveTop(); } else houseWin.setAlwaysOnTop(false);
 }
 const toHouse = (ch, data) => { if (houseWin && !houseWin.isDestroyed()) houseWin.webContents.send(ch, data); };
 
@@ -230,7 +230,19 @@ ipcMain.handle('hwp-check', async () => (hwp ? hwp.checkConnection() : { ok: fal
 ipcMain.on('notify', (_, item) => enqueue(item || {}));
 ipcMain.handle('set-pin', (_, on) => { config.pinned = !!on; saveConfig(); applyPin(); logLine('app', `항상 위 ${config.pinned ? '켬' : '끔'}`); return config.pinned; });
 ipcMain.handle('set-sound', (_, on) => { config.sound = !!on; saveConfig(); return config.sound; });
-ipcMain.on('win', (_, a) => { if (!houseWin) return; if (a === 'min') houseWin.minimize(); if (a === 'close') houseWin.close(); });
+ipcMain.on('win', (_, a) => {
+  if (a === 'quit' || a === 'close') {
+    // 완전히 끄기: 알림·쪽지 창까지 모두 닫고 프로그램을 끝냄 (뒤에 남아 다음 실행을 막던 문제 방지)
+    logLine('app', '끄기 버튼');
+    quitting = true;
+    for (const w of BrowserWindow.getAllWindows()) { try { w.destroy(); } catch {} }
+    try { if (hwp) hwp.stop(); } catch {}
+    setTimeout(() => app.exit(0), 3000);   // 혹시 끝나지 않고 남으면 강제로
+    app.quit();
+    return;
+  }
+  if (!houseWin) return; if (a === 'min') houseWin.minimize();
+});
 ipcMain.on('log', (_, m) => logLine('house', m));
 ipcMain.handle('update-state', () => ({ state: updateState, version: updateVersion, current: app.getVersion(), enabled: !!updater }));
 ipcMain.handle('update-check', () => { checkUpdate(true); return true; });

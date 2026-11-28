@@ -48,13 +48,18 @@ class HwpEngine {
     const prev = this.prev;
     let sameDoc = !!prev && prev.key === key;
     if (prev && prev.key === UNSAVED_KEY && key !== UNSAVED_KEY && prev.fp === fp) { sameDoc = true; this.store.renameDoc(UNSAVED_KEY, key, date); }
+    // 저장 안 한 새 문서는 이름이 모두 같아서, 다른 새 문서로 바뀐 걸 내용으로 구분함 (줄어들던 문제)
+    if (sameDoc && key === UNSAVED_KEY && prev.counts[0] > 0 && (counts[0] === 0 || (prev.fp.length >= 5 && fp.length >= 5 && prev.fp.slice(0, 5) !== fp.slice(0, 5)))) {
+      sameDoc = false;
+      this.log(`다른 새 문서로 바뀐 것 같음: ${prev.counts[0]}자 → ${counts[0]}자 (오늘 쓴 양은 그대로)`);
+    }
     let delta = [0, 0];
     const BIG = this.cfg.bigJump || 5000;
     if (sameDoc) {
       delta = [counts[0] - prev.counts[0], counts[1] - prev.counts[1]];
       const suspicious = Math.abs(delta[0]) > BIG || (prev.fp !== fp && prev.fp.length >= 20 && Math.abs(delta[0]) > 200);
       if (suspicious) { this.log(`건너뜀: ${name} 글자 수가 ${prev.counts[0]} → ${counts[0]}로 갑자기 바뀜`); delta = [0, 0]; }
-    } else if (prev) {
+    } else if (prev && prev.key !== key) {
       this.log(`파일 바뀜: ${this.st.docName} → ${name} (오늘 쓴 양은 그대로)`);
     }
     if (delta[0] > 0) this.lastIncreaseAt = Date.now();
@@ -177,9 +182,12 @@ class HwpEngine {
         if (live.method === 'file') this.apply(key, name, fileText); else this.apply(key, name, res.results[live.method].text);
       } else {
         this.log(`진단(새 문서, 비교 불가): ${msg}`);
-        const m = METHODS.find((x) => counts[x] > 0);
+        // 새 문서는 0자부터 기억해야 첫 글자들이 빠지지 않음 (예: 한글 34자인데 28자로 세던 문제)
+        const m = METHODS.find((x) => counts[x] > 0) || METHODS.find((x) => x in counts);
         if (m) this.apply(key, name, res.results[m].text);
       }
+    } else if (res.switching) {
+      // 한글 탭을 바꾸는 순간 읽은 글자는 다른 문서 것일 수 있어 버림 (다른 파일을 열면 늘었다가 닫으면 줄던 문제)
     } else if (live.method === 'file' || typeof res.text !== 'string') {
       if (res.scanError) { this.log(`${res.method} 읽기 실패: ${res.scanError}`); live.method = null; }
       if (p) { const text = await this.readOpenFile(p); if (typeof text === 'string') this.apply(key, name, text); }

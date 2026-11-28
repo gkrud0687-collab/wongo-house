@@ -1,6 +1,6 @@
 /* 쪽지 쓰기 창: 알림 창과 같은 쪽지 종이. 종이를 잡고 끌면 창이 움직임 */
-.card{-webkit-app-region:drag;cursor:move}
-.card button,.card textarea,.who{-webkit-app-region:no-drag}
+/* 종이 윗부분(테이프 줄)만 잡고 끌기: 버튼·글자 칸은 늘 눌림 */
+.grip{position:absolute;left:30px;right:30px;top:0;height:56px;-webkit-app-region:drag;cursor:move;z-index:2}
 .in{gap:4px}
 .hd{padding-right:30px}
 .hd b{font-size:20px}

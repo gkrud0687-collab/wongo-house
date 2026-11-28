@@ -4,6 +4,7 @@ export function mountTestkit(host, c) {
     <div class="row"><button class="abtn" data-t="add100">글자 +100자</button><button class="abtn" data-t="add5000">붙여넣기 +5,001자</button></div>
     <div class="row"><button class="abtn" data-t="typing">한글에서 타자 중인 척</button><button class="abtn" data-t="stop">타자 멈춘 지 3분 지난 척</button><button class="abtn" data-t="note">쪽지 도착 띄우기</button></div>
     <div class="row"><button class="abtn" data-t="midnight">자정 넘기기</button><button class="abtn" data-t="hour">1시간 빨리 감기</button><button class="abtn" data-t="back">시간 되돌리기</button></div>
+    <div class="row"><button class="abtn" data-t="sky-day">낮 하늘 보기</button><button class="abtn" data-t="sky-eve">저녁 하늘 보기</button><button class="abtn" data-t="sky-night">밤 하늘 보기</button><button class="abtn" data-t="sky-auto">하늘 원래대로</button></div>
     <div class="row"><button class="abtn" data-t="off">인터넷 끊긴 척</button><button class="abtn" data-t="on">다시 연결</button></div>
     <div class="row"><button class="abtn" data-t="clear">내 시험 기록 모두 지우기</button><button class="abtn" data-t="leave">내 층 비우고 처음부터</button></div>
     <div id="tkOut" style="font-size:11px;color:#7A6656"></div></div>`;
@@ -21,6 +22,7 @@ export function mountTestkit(host, c) {
     if (t === 'midnight') { await c.shift(c.msToMidnight()); say(`자정을 넘겼어요. 오늘 = ${c.dateKey()}, 오늘 쓴 양이 0부터여야 해요`); }
     if (t === 'hour') { await c.shift(3600 * 1000); say(`1시간 빨리 감았어요. 오늘 = ${c.dateKey()}`); }
     if (t === 'back') { await c.shiftReset(); say(`원래 시간으로 돌아왔어요. 오늘 = ${c.dateKey()}`); }
+    if (t.startsWith('sky-')) { const k = t.slice(4); c.skyOverride(k === 'auto' ? null : k); say(k === 'auto' ? '하늘을 지금 시각에 맞췄어요' : ({ day: '낮', eve: '저녁', night: '밤' })[k] + ' 하늘로 바꿨어요 (시간은 그대로)'); }
     if (t === 'off') { c.offline(true); say('인터넷이 끊긴 척해요. 이 상태로 글자를 넣고 다시 연결해 보세요'); }
     if (t === 'on') { c.offline(false); say('다시 연결했어요. 친구 화면에 숫자가 맞게 들어가야 해요'); }
     if (t === 'clear') { if (!confirmClear) { confirmClear = true; say('한 번 더 누르면 내 글자수 기록과 우편함을 지워요'); return; } await c.clearAll(); confirmClear = false; say('내 시험 기록을 지웠어요'); }

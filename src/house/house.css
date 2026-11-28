@@ -259,11 +259,12 @@ body{font-family:"Malgun Gothic",var(--body)}
 
 /* ===== 0.1.2 ===== */
 /* '빈 방'/'외출 중' 팻말: 각 층 문 한가운데, 글자 크기에 맞춘 네모 */
-.away{width:max-content;white-space:nowrap;line-height:20px;padding:0 7px;box-sizing:content-box}
-.room.attic .away{left:213px}
-.room.bedroom .away{left:216px}
-.room.living .away{left:219px}
-.room.study .away{left:218px}
+.away{width:max-content;white-space:nowrap;height:22px;padding:0 8px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;line-height:1;font-weight:400;top:50px;-webkit-font-smoothing:antialiased}
+/* 문 한가운데 (문 그림 가운데를 재서 맞춤) */
+.room.attic .away{left:215px}
+.room.bedroom .away{left:219px}
+.room.living .away{left:220px}
+.room.study .away{left:221px}
 /* 숫자 칸의 위아래 화살표 없애기 */
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 input[type=number]{appearance:textfield}

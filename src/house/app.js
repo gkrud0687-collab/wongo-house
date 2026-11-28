@@ -35,6 +35,7 @@ const loginEmail = (uid) => `u${String(uid).toLowerCase()}@wongo-house.app`;
 // ---------- 시계 ----------
 let serverOffset = 0, timeShift = 0;
 const serverNow = () => Date.now() + serverOffset + timeShift;
+const realNow = () => Date.now() + serverOffset;   // 접속 확인은 '빨리 감기'와 상관없이 진짜 시각으로
 const pad = (n) => String(n).padStart(2, '0');
 const dateKey = (t = serverNow()) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 onValue(ref(db, '.info/serverTimeOffset'), (s) => { serverOffset = Number(s.val()) || 0; window.api.serverOffset(serverOffset); });
@@ -84,13 +85,13 @@ function uidOfFloor(fid) { return floorsMap[fid] || (fid === me.floor ? me.uid :
 function isOnline(uid) {
   const p = presenceMap[uid]; if (!p) return false;
   const stale = ((S.presence && S.presence.staleSec) || 900) * 1000;
-  return Object.values(p).some((d) => d && (serverNow() - Number(d.at || 0)) < stale);
+  return Object.values(p).some((d) => d && (realNow() - Number(d.at || 0)) < stale);
 }
 const RANK = { writing: 3, thinking: 2, stopped: 1 };
 function liveStatus(uid) {
   const p = presenceMap[uid] || {}; let best = 'stopped';
   const stale = ((S.presence && S.presence.staleSec) || 900) * 1000;
-  for (const d of Object.values(p)) { if (d && serverNow() - Number(d.at || 0) < stale && RANK[d.st] > RANK[best]) best = d.st; }
+  for (const d of Object.values(p)) { if (d && realNow() - Number(d.at || 0) < stale && RANK[d.st] > RANK[best]) best = d.st; }
   return best;
 }
 function goalOf(uid) {
@@ -148,10 +149,11 @@ function lights() {
 }
 
 // 하늘: PC 시계 기준 고정 시각 (낮 6~17, 저녁 17~19, 밤 19~6)
+let skyForced = null;   // 시험 도구: 하늘만 바꿔 보기
 function setSky() {
   const t = S.timeOfDay || { dayFrom: 6, eveningFrom: 17, nightFrom: 19 };
   const h = new Date(Date.now() + timeShift).getHours();
-  const tod = h >= t.nightFrom || h < t.dayFrom ? 'night' : h >= t.eveningFrom ? 'eve' : 'day';
+  const tod = skyForced || (h >= t.nightFrom || h < t.dayFrom ? 'night' : h >= t.eveningFrom ? 'eve' : 'day');
   $('#sky').className = 'sky ' + tod;
   house.className = 'house' + (tod === 'day' ? '' : ' lit ' + tod);
 }
@@ -314,10 +316,17 @@ async function start() {
   catch (e) { ui.blocker('서버에 들어가지 못했어요', '인터넷 연결을 확인하고 프로그램을 다시 켜 주세요.<br><small>' + esc(e.code || e.message) + '</small>'); return; }
   me.uid = user.uid;
   subscribeShared();
-  const [fs, us] = await Promise.all([get(ref(db, 'floors')), get(ref(db, `users/${me.uid}`))]).catch(() => [null, null]);
-  const floors = (fs && fs.val()) || {}; const u = us && us.val();
+  let fs = null, us = null;
+  for (let i = 0; i < 5 && !fs; i++) {
+    try { [fs, us] = await Promise.all([get(ref(db, 'floors')), get(ref(db, `users/${me.uid}`))]); }
+    catch (e) { window.api.log('시작 정보 읽기 실패: ' + (e.code || e.message)); await new Promise((r) => setTimeout(r, 2000 * (i + 1))); }
+  }
+  // 서버에서 못 읽었는데 캐릭터 고르기 화면을 띄우면 안 됨 (껐다 켜면 처음 화면이 뜨던 문제)
+  if (!fs) { ui.blocker('서버에서 내 방 정보를 못 읽었어요', '인터넷 연결을 확인하고 아래 새로고침이나 프로그램을 다시 켜 주세요.'); return; }
+  const floors = fs.val() || {}; const u = us && us.val();
   const mine = Object.keys(floors).find((k) => floors[k] === me.uid);
-  if (mine && u) enterHouse(mine, u);
+  window.api.log(`시작: 내 층 ${mine || '없음'}, 캐릭터 정보 ${u ? '있음' : '없음'}`);
+  if (mine) enterHouse(mine, u || { name: '이름 없음', goal: me.goal });
   else firstRun(floors);
 }
 function enterHouse(fid, u) {
@@ -330,9 +339,9 @@ function enterHouse(fid, u) {
 // 처음 실행: 2×2 캐릭터 카드, 이름은 직접 정함. 이미 쓰는 층은 '사용 중' — 내 다른 PC라면 비밀번호로 연결.
 function firstRun(floors) {
   let pick = null;
-  const pop = open(`<h3>원고 하우스에 어서 와요</h3><p class="sub">함께 쓸 캐릭터를 골라요. 고른 캐릭터의 층이 내 방이 돼요</p>
+  const pop = open(`<h3>원고 하우스에 어서 와요!</h3><p class="sub">함께 쓸 캐릭터를 골라요. 고른 캐릭터의 층이 내 방이 돼요.</p>
     <div class="sel" id="sel">${FLOORS.map((f) => { const taken = !!floors[f.id]; const nm = taken && usersMap[floors[f.id]] ? usersMap[floors[f.id]].name : '';
-      return `<button data-f="${f.id}" aria-pressed="false" class="${taken ? 'is-taken' : ''}"><img src="assets/chars/char${f.ch}_select.png" alt=""><b>${f.label}</b>${nm ? `<span class="nm2">${esc(nm)}</span>` : ''}<small>${taken ? '다른 친구가 쓰는 중!<br>내 다른 PC면 눌러 주세요!' : '고를 수 있어요'}</small>${taken ? '<span class="taken">사용 중</span>' : ''}</button>`; }).join('')}</div>
+      return `<button data-f="${f.id}" aria-pressed="false" class="${taken ? 'is-taken' : ''}"><img src="assets/chars/char${f.ch}_select.png" alt=""><b>${f.label}</b>${nm ? `<span class="nm2">${esc(nm)}</span>` : ''}<small>${taken ? '다른 친구가 쓰는 중!<br>내 다른 PC면 눌러 주세요!' : '고를 수 있어요.'}</small>${taken ? '<span class="taken">사용 중</span>' : ''}</button>`; }).join('')}</div>
     <div id="pickArea"></div>`, 'first', { locked: true });
   const area = pop.querySelector('#pickArea');
   function showNew() {
@@ -475,13 +484,22 @@ window.api.onNotifyClosed((r) => {
 const VIEWS = {
   compose: () => compose(null),
   mailbox(refresh) {
-    const html = `<h3><img src="assets/mail/mailbox.png" alt="" style="width:34px;vertical-align:middle"> 우편함</h3><p style="font-size:12px;color:#9A8576;margin:-4px 0 4px">최근 ${KEEP}개만 보관 · 읽음 표시 없음</p><div id="mlist"></div>`;
+    const html = `<h3><img src="assets/mail/mailbox.png" alt="" style="width:34px;vertical-align:middle"> 우편함</h3><p style="font-size:12px;color:#9A8576;margin:-4px 0 4px;display:flex;align-items:center;gap:6px"><span>최근 ${KEEP}개만 보관해요. 읽음 표시는 없어요.</span><button class="abtn ghost" id="mailClear" style="margin-left:auto;font-size:12px;padding:2px 10px">전체 지우기</button></p><div id="mlist"></div>`;
     const pop = refresh ? ui.layer().querySelector('.pop') : open(html, '', { name: 'mailbox' });
     if (!pop) return;
     const L = pop.querySelector('#mlist');
     L.innerHTML = mails.length ? mails.map((m) => { const s = senderInfo(m.from);
       return `<div class="mail">${s.face ? `<img src="${s.face}" alt="">` : '<span style="width:38px"></span>'}<div class="b"><div class="t"><b style="color:#5A4636">${esc(s.name)}</b><span class="${m.all ? 'to-all' : 'to-me'}">${m.all ? '전체' : '나에게'}</span>${timeLabel(m.ts, serverNow())}</div><div class="m">${esc(m.text)}</div><button class="abtn ghost" data-reply="${m.id}" style="font-size:12px;padding:2px 10px">답장</button></div></div>`; }).join('') : '<div class="empty">받은 쪽지가 없어요</div>';
     L.onclick = (e) => { const b = e.target.closest('[data-reply]'); if (!b) return; const m = mails.find((x) => x.id === b.dataset.reply); if (m) compose(m); };
+    const clr = pop.querySelector('#mailClear');
+    if (clr) {
+      clr.hidden = !mails.length;
+      let armed = false;
+      clr.onclick = async () => {
+        if (!armed) { armed = true; clr.textContent = '한 번 더 누르면 지워요'; setTimeout(() => { armed = false; clr.textContent = '전체 지우기'; }, 4000); return; }
+        try { await remove(ref(db, `mail/${me.uid}`)); toast('우편함을 비웠어요'); } catch (e) { toast('지우지 못했어요: ' + (e.code || e.message)); }
+      };
+    }
   },
   settings() {
     if (!me.floor) return;
@@ -504,6 +522,7 @@ const VIEWS = {
       <h4>버전과 도움</h4>
       <div class="set-row"><span id="verTxt">버전 ${BOOT.version}</span><button class="abtn ghost" id="upd">업데이트 확인</button></div>
       <div class="set-row"><span>문제 알려 주기<br><span class="sub">진단 기록 파일을 바탕 화면에 만들어요.<br>그 파일을 보내 주세요.</span></span><button class="abtn ghost twoline" id="diag">파일<br>만들기</button></div>
+      <div class="set-row"><span>프로그램 끄기<br><span class="sub">원고 하우스를 완전히 꺼요. 제목줄의 X 버튼과 같아요.</span></span><button class="abtn ghost" id="quitApp">완전히 끄기</button></div>
       <div id="testkitHost"></div>`, 'settings', { name: 'settings' });
     pop.querySelector('#save').onclick = async () => {
       const n = pop.querySelector('#setName').value.trim(); const g = Math.round(Number(String(pop.querySelector('#setGoal').value).replace(/[^0-9]/g, '')));
@@ -532,6 +551,7 @@ const VIEWS = {
     };
     pop.querySelector('#upd').onclick = async () => { await window.api.updateCheck(); pop.querySelector('#verTxt').textContent = '업데이트 확인 중…'; };
     window.api.updateState().then((u) => { const t = pop.querySelector('#verTxt'); if (t) t.textContent = updateText(u); });
+    pop.querySelector('#quitApp').onclick = quitApp;
     pop.querySelector('#diag').onclick = async () => { try { const r = await window.api.reportProblem(); if (r && r.ok) toast(`${r.where}에 "${r.name}" 파일을 만들었어요`); else toast('만들지 못했어요: ' + ((r && r.error) || '')); } catch (e) { toast('만들지 못했어요: ' + e.message); } };
     if (BOOT.isTest) mountTestkit(pop.querySelector('#testkitHost'), testkitCtx);
   },
@@ -582,10 +602,11 @@ async function setPinned(v) { pinned = await window.api.setPin(v); $('#pinBtn').
 $('#pinBtn').setAttribute('aria-pressed', pinned);
 $('#pinBtn').onclick = () => setPinned(!pinned);
 $('#minBtn').onclick = () => window.api.win('min');
-$('#closeBtn').onclick = async () => {
+async function quitApp() {
   if (me.uid && me.floor) { try { await Promise.race([remove(ref(db, `presence/${me.uid}/${BOOT.device}`)), new Promise((r) => setTimeout(r, 1500))]); } catch {} }
-  window.api.win('close');
-};
+  window.api.win('quit');
+}
+$('#closeBtn').onclick = quitApp;
 $('#refreshBtn').onclick = async (e) => {
   const b = e.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
   goOffline(db); setTimeout(() => goOnline(db), 300);
@@ -602,6 +623,7 @@ const testkitCtx = {
   shift: async (ms) => { timeShift = await window.api.test.shift(ms); setSky(); const d = dateKey(); if (d !== today) { today = d; subscribeDays(); } renderAll(); return timeShift; },
   shiftReset: async () => { timeShift = await window.api.test.shiftReset(); setSky(); today = dateKey(); subscribeDays(); renderAll(); },
   msToMidnight: () => { const d = new Date(serverNow()); const n = new Date(d); n.setHours(24, 0, 5, 0); return n - d; },
+  skyOverride: (k) => { skyForced = k; setSky(); },
   offline: (off) => { if (off) goOffline(db); else goOnline(db); },
   fakeNote: () => announce({ id: 'test-' + Date.now(), from: me.uid, all: false, text: '시험 쪽지예요. 모니터 가운데에 떴나요? 키보드는 그대로인가요?', ts: serverNow() }),
   clearAll: async () => {
@@ -613,6 +635,15 @@ const testkitCtx = {
     delete celebrated[today]; lastSentCount = null; renderAll();
   },
   leaveFloor: async () => {
+    const linked = auth.currentUser && auth.currentUser.providerData.some((p) => p.providerId === 'password');
+    if (linked) {
+      // 다른 PC와 같은 캐릭터를 쓰는 중이면 층을 비우지 않고 이 PC만 빠짐 (다른 PC 캐릭터가 사라지던 문제)
+      await remove(ref(db, `presence/${me.uid}/${BOOT.device}`)).catch(() => {});
+      window.api.log('시험 도구: 이 PC만 연결 끊음 (층은 그대로)');
+      await signOut(auth).catch(() => {});
+      location.reload();
+      return;
+    }
     await remove(ref(db, `presence/${me.uid}`)).catch(() => {});
     await update(ref(db), { [`floors/${me.floor}`]: null, [`users/${me.uid}`]: null });
     await signOut(auth).catch(() => {});

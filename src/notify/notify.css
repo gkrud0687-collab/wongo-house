@@ -20,6 +20,5 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden;user-select:
 .abtn.ghost{background:#fff;border-color:#E3CDB4;color:#4A3428}
 [hidden]{display:none!important}
 
-/* 종이를 잡고 끌면 알림 창을 옮길 수 있음 (버튼은 그대로 눌림) */
-.card{-webkit-app-region:drag}
-.card button{-webkit-app-region:no-drag}
+/* 종이 윗부분(테이프 줄)만 잡고 끌기: 버튼은 늘 눌림 */
+.grip{position:absolute;left:30px;right:30px;top:0;height:56px;-webkit-app-region:drag;cursor:move;z-index:2}

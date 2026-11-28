@@ -197,6 +197,9 @@ while ($true) {
         if ($m -eq 'none') { Out-Json @{ ok = $true; kind = 'read'; path = $path; text = $null; open = $script:allPaths }; continue }
         $text = $null; $err = $null
         try { $text = Run-Method $m $hwp } catch { $err = $_.Exception.Message }
+        # tab switched while reading -> the text may belong to another document; skip this round
+        $path2 = Get-HwpPath $hwp
+        if ($null -ne $path2 -and $path2 -ne $path) { Out-Json @{ ok = $true; kind = 'read'; path = $path2; text = $null; method = $m; switching = $true; open = $script:allPaths }; $script:lastPath = $path2; continue }
         Out-Json @{ ok = $true; kind = 'read'; path = $path; text = $text; method = $m; scanError = $err; open = $script:allPaths }
     } catch {
         Out-Json @{ ok = $false; reason = 'error'; message = $_.Exception.Message }
